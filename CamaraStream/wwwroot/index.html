@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CamaraStream - Broadcaster</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            color: #eee;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        h1 {
+            margin-bottom: 5px;
+            color: #00d4ff;
+            font-size: 2rem;
+        }
+
+        .subtitle {
+            color: #888;
+            font-size: 0.9rem;
+            margin-bottom: 15px;
+        }
+
+        .status {
+            padding: 8px 20px;
+            border-radius: 20px;
+            margin: 10px 0;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .status.waiting { background: #e67e22; color: #fff; }
+        .status.connected { background: #27ae60; color: #fff; }
+        .status.error { background: #e74c3c; color: #fff; }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-top: 15px;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 8px 32px rgba(0, 212, 255, 0.15);
+            border: 2px solid rgba(0, 212, 255, 0.2);
+        }
+
+        video {
+            width: 100%;
+            display: block;
+            background: #000;
+        }
+
+        .live-badge {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: #e74c3c;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .viewers {
+            margin-top: 12px;
+            font-size: 14px;
+            color: #aaa;
+        }
+
+        .link-box {
+            margin-top: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            padding: 20px 30px;
+            border-radius: 12px;
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .link-box p {
+            margin-bottom: 10px;
+            color: #aaa;
+        }
+
+        .link-box .link-url {
+            display: inline-block;
+            background: rgba(0, 212, 255, 0.1);
+            padding: 8px 16px;
+            border-radius: 8px;
+            color: #00d4ff;
+            text-decoration: none;
+            font-family: 'Consolas', monospace;
+            font-size: 14px;
+            word-break: break-all;
+        }
+
+        .link-box .link-url:hover {
+            background: rgba(0, 212, 255, 0.2);
+        }
+
+        .copy-btn {
+            margin-top: 10px;
+            padding: 8px 20px;
+            border: 1px solid #00d4ff;
+            background: transparent;
+            color: #00d4ff;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.2s ease;
+        }
+
+        .copy-btn:hover {
+            background: #00d4ff;
+            color: #1a1a2e;
+        }
+    </style>
+</head>
+<body>
+    <h1>📷 CamaraStream</h1>
+    <p class="subtitle">Broadcaster - Tu cámara en vivo</p>
+    <div id="status" class="status waiting">Iniciando cámara...</div>
+
+    <div class="video-container">
+        <div class="live-badge" id="liveBadge" style="display: none;">🔴 EN VIVO</div>
+        <video id="localVideo" autoplay muted playsinline></video>
+    </div>
+
+    <div class="viewers" id="viewerCount">👁️ Viewers conectados: 0</div>
+
+    <div class="link-box">
+        <p>Comparte este enlace para que otros vean tu stream:</p>
+        <a id="viewerLink" class="link-url" href="/viewer.html" target="_blank">/viewer.html</a>
+        <br>
+        <button class="copy-btn" onclick="copyLink()">📋 Copiar enlace</button>
+    </div>
+
+    <script src="https://unpkg.com/@microsoft/signalr@latest/dist/browser/signalr.min.js"></script>
+    <script>
+        const statusEl = document.getElementById('status');
+        const viewerCountEl = document.getElementById('viewerCount');
+        const liveBadge = document.getElementById('liveBadge');
+        let localStream = null;
+        const peerConnections = {};
+        const pendingCandidates = {}; // Buffer de ICE candidates por viewer
+        const remoteDescSet = {};     // Flag: ¿ya se aplicó el answer?
+        let viewerCount = 0;
+
+        const iceConfig = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+                { urls: 'stun:stun2.l.google.com:19302' }
+            ]
+        };
+
+        // Configurar enlace del viewer
+        const viewerLink = document.getElementById('viewerLink');
+        const fullUrl = `${window.location.origin}/viewer.html`;
+        viewerLink.href = fullUrl;
+        viewerLink.textContent = fullUrl;
+
+        function copyLink() {
+            navigator.clipboard.writeText(fullUrl).then(() => {
+                const btn = document.querySelector('.copy-btn');
+                btn.textContent = '✅ ¡Copiado!';
+                setTimeout(() => btn.textContent = '📋 Copiar enlace', 2000);
+            });
+        }
+
+        // Conectar a SignalR
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl('/streamhub')
+            .withAutomaticReconnect()
+            .build();
+
+        async function start() {
+            try {
+                // Obtener acceso a la cámara
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        facingMode: 'user'
+                    },
+                    audio: true
+                });
+
+                document.getElementById('localVideo').srcObject = localStream;
+                liveBadge.style.display = 'block';
+                statusEl.textContent = '✅ Cámara activa - Esperando viewers...';
+                statusEl.className = 'status connected';
+
+                // Conectar a SignalR
+                await connection.start();
+                console.log('Conectado a SignalR');
+                await connection.invoke('BroadcasterReady');
+
+            } catch (err) {
+                console.error('Error:', err);
+                if (err.name === 'NotAllowedError') {
+                    statusEl.textContent = '❌ Acceso a la cámara denegado. Por favor permite el acceso.';
+                } else if (err.name === 'NotFoundError') {
+                    statusEl.textContent = '❌ No se encontró ninguna cámara conectada.';
+                } else {
+                    statusEl.textContent = '❌ Error: ' + err.message;
+                }
+                statusEl.className = 'status error';
+            }
+        }
+
+        // Cuando un viewer se conecta
+        connection.on('ViewerReady', async (viewerConnectionId) => {
+            console.log('Viewer conectado:', viewerConnectionId);
+
+            // Limpiar conexión previa si existe
+            if (peerConnections[viewerConnectionId]) {
+                peerConnections[viewerConnectionId].close();
+            }
+
+            const pc = new RTCPeerConnection(iceConfig);
+            peerConnections[viewerConnectionId] = pc;
+            pendingCandidates[viewerConnectionId] = [];
+            remoteDescSet[viewerConnectionId] = false;
+
+            // Agregar tracks locales al peer connection
+            localStream.getTracks().forEach(track => {
+                pc.addTrack(track, localStream);
+            });
+
+            // Enviar candidatos ICE al viewer
+            pc.onicecandidate = (event) => {
+                if (event.candidate) {
+                    console.log('Broadcaster: enviando ICE candidate al viewer');
+                    connection.invoke('SendIceCandidate', viewerConnectionId,
+                        JSON.stringify(event.candidate));
+                }
+            };
+
+            pc.oniceconnectionstatechange = () => {
+                console.log(`Viewer ${viewerConnectionId} ICE state: ${pc.iceConnectionState}`);
+            };
+
+            pc.onconnectionstatechange = () => {
+                console.log(`Viewer ${viewerConnectionId} estado: ${pc.connectionState}`);
+                if (pc.connectionState === 'disconnected' ||
+                    pc.connectionState === 'failed' ||
+                    pc.connectionState === 'closed') {
+                    pc.close();
+                    delete peerConnections[viewerConnectionId];
+                    delete pendingCandidates[viewerConnectionId];
+                    delete remoteDescSet[viewerConnectionId];
+                    viewerCount = Math.max(0, viewerCount - 1);
+                    viewerCountEl.textContent = `👁️ Viewers conectados: ${viewerCount}`;
+                }
+            };
+
+            // Crear oferta y enviarla
+            try {
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+
+                console.log('Broadcaster: enviando oferta al viewer');
+                await connection.invoke('SendOffer', viewerConnectionId,
+                    JSON.stringify(pc.localDescription));
+
+                viewerCount++;
+                viewerCountEl.textContent = `👁️ Viewers conectados: ${viewerCount}`;
+            } catch (err) {
+                console.error('Error creando oferta:', err);
+            }
+        });
+
+        // Recibir respuesta del viewer
+        connection.on('ReceiveAnswer', async (viewerConnectionId, answer) => {
+            const pc = peerConnections[viewerConnectionId];
+            if (pc) {
+                try {
+                    console.log('Broadcaster: recibiendo answer del viewer');
+                    await pc.setRemoteDescription(JSON.parse(answer));
+                    remoteDescSet[viewerConnectionId] = true;
+
+                    // Aplicar candidatos ICE pendientes del viewer
+                    const pending = pendingCandidates[viewerConnectionId] || [];
+                    console.log(`Broadcaster: aplicando ${pending.length} ICE candidates pendientes`);
+                    for (const candidate of pending) {
+                        await pc.addIceCandidate(candidate);
+                    }
+                    pendingCandidates[viewerConnectionId] = [];
+                } catch (err) {
+                    console.error('Error estableciendo respuesta:', err);
+                }
+            }
+        });
+
+        // Recibir candidato ICE del viewer (con buffering)
+        connection.on('ReceiveIceCandidate', async (viewerConnectionId, candidate) => {
+            const pc = peerConnections[viewerConnectionId];
+            const parsed = JSON.parse(candidate);
+
+            if (pc && remoteDescSet[viewerConnectionId]) {
+                try {
+                    await pc.addIceCandidate(parsed);
+                } catch (err) {
+                    console.error('Error agregando ICE candidate:', err);
+                }
+            } else {
+                // Buffering: guardar hasta que setRemoteDescription se complete
+                console.log('Broadcaster: bufferizando ICE candidate del viewer');
+                if (!pendingCandidates[viewerConnectionId]) {
+                    pendingCandidates[viewerConnectionId] = [];
+                }
+                pendingCandidates[viewerConnectionId].push(parsed);
+            }
+        });
+
+        // Manejar reconexión
+        connection.onreconnected(async () => {
+            console.log('Reconectado a SignalR');
+            await connection.invoke('BroadcasterReady');
+        });
+
+        start();
+    </script>
+</body>
+</html>

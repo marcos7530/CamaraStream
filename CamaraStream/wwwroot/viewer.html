@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CamaraStream - Viewer</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            color: #eee;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        h1 {
+            margin-bottom: 5px;
+            color: #00d4ff;
+            font-size: 2rem;
+        }
+
+        .subtitle {
+            color: #888;
+            font-size: 0.9rem;
+            margin-bottom: 15px;
+        }
+
+        .status {
+            padding: 8px 20px;
+            border-radius: 20px;
+            margin: 10px 0;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .status.waiting { background: #e67e22; color: #fff; }
+        .status.connected { background: #27ae60; color: #fff; }
+        .status.error { background: #e74c3c; color: #fff; }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-top: 15px;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 8px 32px rgba(0, 212, 255, 0.15);
+            border: 2px solid rgba(0, 212, 255, 0.2);
+        }
+
+        video {
+            width: 100%;
+            display: block;
+            background: #000;
+            min-height: 300px;
+        }
+
+        .live-badge {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: #e74c3c;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            animation: pulse 2s infinite;
+            display: none;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .waiting-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.7);
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid rgba(0, 212, 255, 0.2);
+            border-top: 4px solid #00d4ff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 15px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .waiting-overlay p {
+            color: #aaa;
+            font-size: 14px;
+        }
+
+        .controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            padding: 10px 24px;
+            border: none;
+            border-radius: 10px;
+            background: #00d4ff;
+            color: #1a1a2e;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s ease;
+        }
+
+        button:hover {
+            background: #00b8d9;
+            transform: translateY(-1px);
+        }
+
+        button.secondary {
+            background: transparent;
+            border: 1px solid #00d4ff;
+            color: #00d4ff;
+        }
+
+        button.secondary:hover {
+            background: rgba(0, 212, 255, 0.1);
+        }
+
+        .info-text {
+            margin-top: 20px;
+            color: #666;
+            font-size: 12px;
+            text-align: center;
+        }
+
+        .audio-overlay {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            top: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.4);
+            cursor: pointer;
+            z-index: 10;
+            transition: opacity 0.3s ease;
+        }
+
+        .audio-overlay:hover {
+            background: rgba(0, 0, 0, 0.5);
+        }
+
+        .audio-overlay-content {
+            text-align: center;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 20px 35px;
+            border-radius: 16px;
+            backdrop-filter: blur(5px);
+        }
+
+        .audio-icon {
+            font-size: 48px;
+            display: block;
+            margin-bottom: 8px;
+        }
+
+        .audio-overlay-content p {
+            color: #fff;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        button.active-audio {
+            background: #27ae60;
+            color: #fff;
+        }
+
+        button.active-audio:hover {
+            background: #219a52;
+        }
+
+        /* Estilos de grabación */
+        .rec-btn {
+            background: transparent;
+            border: 1px solid #e74c3c;
+            color: #e74c3c;
+        }
+
+        .rec-btn:hover {
+            background: rgba(231, 76, 60, 0.1);
+        }
+
+        .rec-btn.recording {
+            background: #e74c3c;
+            color: #fff;
+            animation: pulse-rec 1.5s infinite;
+        }
+
+        .rec-btn.recording:hover {
+            background: #c0392b;
+        }
+
+        .rec-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        @keyframes pulse-rec {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.4); }
+            50% { box-shadow: 0 0 0 8px rgba(231, 76, 60, 0); }
+        }
+
+        .rec-info {
+            margin-top: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(231, 76, 60, 0.15);
+            padding: 8px 18px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .rec-dot {
+            width: 10px;
+            height: 10px;
+            background: #e74c3c;
+            border-radius: 50%;
+            animation: pulse 1s infinite;
+        }
+
+        .rec-size {
+            color: #aaa;
+            font-weight: 400;
+            font-size: 12px;
+        }
+
+        .recordings-list {
+            margin-top: 15px;
+            width: 100%;
+            max-width: 800px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 15px 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .recordings-list h3 {
+            margin-bottom: 10px;
+            font-size: 16px;
+            color: #00d4ff;
+        }
+
+        .recording-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 8px;
+            margin-bottom: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .recording-item .rec-details {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .recording-item .rec-name {
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .recording-item .rec-meta {
+            font-size: 11px;
+            color: #888;
+        }
+
+        .recording-item .rec-actions {
+            display: flex;
+            gap: 6px;
+        }
+
+        .recording-item button {
+            padding: 6px 14px;
+            font-size: 12px;
+            border-radius: 6px;
+        }
+
+        .btn-download {
+            background: #27ae60;
+            color: #fff;
+        }
+
+        .btn-download:hover {
+            background: #219a52;
+        }
+
+        .btn-play {
+            background: transparent;
+            border: 1px solid #00d4ff;
+            color: #00d4ff;
+        }
+
+        .btn-play:hover {
+            background: rgba(0, 212, 255, 0.1);
+        }
+
+        /* Badge de grabación sobre el video */
+        .rec-badge {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: #e74c3c;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            display: none;
+            z-index: 5;
+            animation: pulse 1.5s infinite;
+        }
+    </style>
+</head>
+<body>
+    <h1>👁️ CamaraStream</h1>
+    <p class="subtitle">Viewer - Visualización remota</p>
+    <div id="status" class="status waiting">Conectando al stream...</div>
+
+    <div class="video-container">
+        <div class="live-badge" id="liveBadge">🔴 EN VIVO</div>
+        <div class="rec-badge" id="recBadge">⏺ REC</div>
+        <div class="waiting-overlay" id="waitingOverlay">
+            <div class="spinner"></div>
+            <p>Esperando al broadcaster...</p>
+        </div>
+        <video id="remoteVideo" autoplay muted playsinline></video>
+        <!-- Overlay para activar audio -->
+        <div class="audio-overlay" id="audioOverlay" style="display: none;" onclick="enableAudio()">
+            <div class="audio-overlay-content">
+                <span class="audio-icon">🔇</span>
+                <p>Haz clic para activar el audio</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button onclick="toggleFullscreen()">⛶ Pantalla completa</button>
+        <button id="muteBtn" onclick="toggleMute()">🔊 Activar audio</button>
+        <button id="recordBtn" class="rec-btn" onclick="toggleRecording()" disabled>⏺ Grabar</button>
+    </div>
+
+    <!-- Indicador de grabación -->
+    <div class="rec-info" id="recInfo" style="display: none;">
+        <span class="rec-dot"></span>
+        <span id="recTimer">00:00:00</span>
+        <span class="rec-size" id="recSize">0 MB</span>
+    </div>
+
+    <!-- Lista de grabaciones -->
+    <div class="recordings-list" id="recordingsList" style="display: none;">
+        <h3>📁 Grabaciones</h3>
+        <div id="recordingsContainer"></div>
+    </div>
+
+    <p class="info-text">La conexión es peer-to-peer (P2P). El video no pasa por el servidor.</p>
+
+    <script src="https://unpkg.com/@microsoft/signalr@latest/dist/browser/signalr.min.js"></script>
+    <script>
+        const statusEl = document.getElementById('status');
+        const remoteVideo = document.getElementById('remoteVideo');
+        const liveBadge = document.getElementById('liveBadge');
+        const waitingOverlay = document.getElementById('waitingOverlay');
+        const audioOverlay = document.getElementById('audioOverlay');
+        const muteBtn = document.getElementById('muteBtn');
+        const recordBtn = document.getElementById('recordBtn');
+        const recInfo = document.getElementById('recInfo');
+        const recTimer = document.getElementById('recTimer');
+        const recSize = document.getElementById('recSize');
+        const recBadge = document.getElementById('recBadge');
+        const recordingsList = document.getElementById('recordingsList');
+        const recordingsContainer = document.getElementById('recordingsContainer');
+
+        let peerConnection = null;
+        let broadcasterConnectionId = null;
+        let isMuted = true;
+        let isRemoteDescSet = false;
+        let pendingIceCandidates = [];
+        let streamActive = false;
+
+        // Variables de grabación
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        let isRecording = false;
+        let recordingStartTime = null;
+        let recordingTimer = null;
+        let recordingCount = 0;
+
+        const iceConfig = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+                { urls: 'stun:stun2.l.google.com:19302' }
+            ]
+        };
+
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl('/streamhub')
+            .withAutomaticReconnect()
+            .build();
+
+        async function start() {
+            try {
+                await connection.start();
+                console.log('Conectado a SignalR');
+                statusEl.textContent = '⏳ Esperando broadcaster...';
+
+                // Notificar que soy un viewer
+                await connection.invoke('ViewerReady');
+
+            } catch (err) {
+                console.error('Error:', err);
+                statusEl.textContent = '❌ Error de conexión: ' + err.message;
+                statusEl.className = 'status error';
+            }
+        }
+
+        // Cuando llega el broadcaster (si se conectó después del viewer)
+        connection.on('BroadcasterReady', async () => {
+            console.log('Broadcaster disponible');
+            // Limpiar conexión anterior si existe
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+            isRemoteDescSet = false;
+            pendingIceCandidates = [];
+            await connection.invoke('ViewerReady');
+        });
+
+        // Recibir oferta del broadcaster
+        connection.on('ReceiveOffer', async (senderConnectionId, offer) => {
+            console.log('Oferta recibida del broadcaster:', senderConnectionId);
+            broadcasterConnectionId = senderConnectionId;
+
+            // Reiniciar estado
+            isRemoteDescSet = false;
+            pendingIceCandidates = [];
+
+            // Limpiar conexión previa si existe
+            if (peerConnection) {
+                peerConnection.close();
+            }
+
+            peerConnection = new RTCPeerConnection(iceConfig);
+
+            // Cuando llegan tracks remotos, mostrarlos en el video
+            peerConnection.ontrack = (event) => {
+                console.log('Track recibido:', event.track.kind);
+                if (event.streams && event.streams[0]) {
+                    remoteVideo.srcObject = event.streams[0];
+                    remoteVideo.muted = true; // Siempre iniciar muted para evitar bloqueo
+                    streamActive = true;
+
+                    remoteVideo.play().then(() => {
+                        console.log('Video reproduciéndose (muted inicialmente)');
+                        audioOverlay.style.display = 'flex';
+                        // Habilitar botón de grabar
+                        recordBtn.disabled = false;
+                    }).catch(err => {
+                        console.warn('Error en play:', err);
+                    });
+                }
+            };
+
+            // Enviar candidatos ICE al broadcaster
+            peerConnection.onicecandidate = (event) => {
+                if (event.candidate) {
+                    console.log('Viewer: enviando ICE candidate al broadcaster');
+                    connection.invoke('SendIceCandidate', broadcasterConnectionId,
+                        JSON.stringify(event.candidate));
+                }
+            };
+
+            peerConnection.oniceconnectionstatechange = () => {
+                if (!peerConnection) return;
+                console.log('ICE connection state:', peerConnection.iceConnectionState);
+
+                if (peerConnection.iceConnectionState === 'connected' ||
+                    peerConnection.iceConnectionState === 'completed') {
+                    statusEl.textContent = '🟢 Stream en vivo';
+                    statusEl.className = 'status connected';
+                    liveBadge.style.display = 'block';
+                    waitingOverlay.style.display = 'none';
+                }
+            };
+
+            peerConnection.onconnectionstatechange = () => {
+                if (!peerConnection) return;
+                console.log('Connection state:', peerConnection.connectionState);
+
+                if (peerConnection.connectionState === 'connected') {
+                    statusEl.textContent = '🟢 Stream en vivo';
+                    statusEl.className = 'status connected';
+                    liveBadge.style.display = 'block';
+                    waitingOverlay.style.display = 'none';
+                } else if (peerConnection.connectionState === 'disconnected') {
+                    statusEl.textContent = '⚠️ Conexión interrumpida, reconectando...';
+                    statusEl.className = 'status waiting';
+                } else if (peerConnection.connectionState === 'failed') {
+                    statusEl.textContent = '🔴 Stream desconectado';
+                    statusEl.className = 'status error';
+                    liveBadge.style.display = 'none';
+                    waitingOverlay.style.display = 'flex';
+                }
+            };
+
+            // Establecer oferta remota y crear respuesta
+            try {
+                console.log('Viewer: estableciendo remote description (offer)');
+                await peerConnection.setRemoteDescription(JSON.parse(offer));
+                isRemoteDescSet = true;
+
+                // Aplicar candidatos ICE que llegaron antes del offer
+                console.log(`Viewer: aplicando ${pendingIceCandidates.length} ICE candidates pendientes`);
+                for (const candidate of pendingIceCandidates) {
+                    await peerConnection.addIceCandidate(candidate);
+                }
+                pendingIceCandidates = [];
+
+                const answer = await peerConnection.createAnswer();
+                await peerConnection.setLocalDescription(answer);
+
+                console.log('Viewer: enviando answer al broadcaster');
+                await connection.invoke('SendAnswer', broadcasterConnectionId,
+                    JSON.stringify(peerConnection.localDescription));
+
+                statusEl.textContent = '⏳ Conectando stream...';
+
+            } catch (err) {
+                console.error('Error en negociación WebRTC:', err);
+                statusEl.textContent = '❌ Error en la conexión WebRTC';
+                statusEl.className = 'status error';
+            }
+        });
+
+        // Recibir candidato ICE del broadcaster (con buffering)
+        connection.on('ReceiveIceCandidate', async (senderConnectionId, candidate) => {
+            const parsed = JSON.parse(candidate);
+
+            if (peerConnection && isRemoteDescSet) {
+                try {
+                    await peerConnection.addIceCandidate(parsed);
+                    console.log('Viewer: ICE candidate aplicado');
+                } catch (err) {
+                    console.error('Error agregando ICE candidate:', err);
+                }
+            } else {
+                // Buffer: guardar hasta que setRemoteDescription se complete
+                console.log('Viewer: bufferizando ICE candidate (remote desc no lista)');
+                pendingIceCandidates.push(parsed);
+            }
+        });
+
+        function enableAudio() {
+            remoteVideo.muted = false;
+            isMuted = false;
+            audioOverlay.style.display = 'none';
+            muteBtn.textContent = '🔇 Silenciar';
+            muteBtn.className = '';
+            console.log('Audio activado por el usuario');
+        }
+
+        function toggleFullscreen() {
+            if (remoteVideo.requestFullscreen) {
+                remoteVideo.requestFullscreen();
+            } else if (remoteVideo.webkitRequestFullscreen) {
+                remoteVideo.webkitRequestFullscreen();
+            }
+        }
+
+        function toggleMute() {
+            if (isMuted) {
+                // Activar audio
+                remoteVideo.muted = false;
+                isMuted = false;
+                audioOverlay.style.display = 'none';
+                muteBtn.textContent = '🔇 Silenciar';
+                muteBtn.className = '';
+            } else {
+                // Silenciar
+                remoteVideo.muted = true;
+                isMuted = true;
+                muteBtn.textContent = '🔊 Activar audio';
+                muteBtn.className = 'active-audio';
+            }
+        }
+
+        // ===== FUNCIONES DE GRABACIÓN =====
+
+        function toggleRecording() {
+            if (isRecording) {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        }
+
+        function startRecording() {
+            const stream = remoteVideo.srcObject;
+            if (!stream) {
+                console.error('No hay stream para grabar');
+                return;
+            }
+
+            recordedChunks = [];
+
+            // Elegir el mejor formato soportado
+            const mimeType = getSupportedMimeType();
+            if (!mimeType) {
+                alert('Tu navegador no soporta grabación de video.');
+                return;
+            }
+
+            try {
+                mediaRecorder = new MediaRecorder(stream, {
+                    mimeType: mimeType,
+                    videoBitsPerSecond: 2500000 // 2.5 Mbps
+                });
+            } catch (e) {
+                console.error('Error creando MediaRecorder:', e);
+                alert('Error al iniciar la grabación: ' + e.message);
+                return;
+            }
+
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data && event.data.size > 0) {
+                    recordedChunks.push(event.data);
+                    // Actualizar tamaño
+                    const totalSize = recordedChunks.reduce((acc, chunk) => acc + chunk.size, 0);
+                    recSize.textContent = formatFileSize(totalSize);
+                }
+            };
+
+            mediaRecorder.onstop = () => {
+                console.log('Grabación detenida, chunks:', recordedChunks.length);
+                saveRecording();
+            };
+
+            mediaRecorder.onerror = (event) => {
+                console.error('Error en MediaRecorder:', event.error);
+                stopRecording();
+            };
+
+            // Iniciar grabación (obtener datos cada segundo)
+            mediaRecorder.start(1000);
+            isRecording = true;
+            recordingStartTime = Date.now();
+
+            // UI
+            recordBtn.textContent = '⏹ Detener';
+            recordBtn.className = 'rec-btn recording';
+            recInfo.style.display = 'flex';
+            recBadge.style.display = 'block';
+
+            // Timer
+            recordingTimer = setInterval(updateRecordingTimer, 1000);
+            updateRecordingTimer();
+
+            console.log('Grabación iniciada con formato:', mimeType);
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+            }
+
+            isRecording = false;
+
+            // UI
+            recordBtn.textContent = '⏺ Grabar';
+            recordBtn.className = 'rec-btn';
+            recInfo.style.display = 'none';
+            recBadge.style.display = 'none';
+
+            if (recordingTimer) {
+                clearInterval(recordingTimer);
+                recordingTimer = null;
+            }
+        }
+
+        function saveRecording() {
+            if (recordedChunks.length === 0) return;
+
+            const mimeType = mediaRecorder.mimeType;
+            const extension = mimeType.includes('webm') ? 'webm' : 'mp4';
+            const blob = new Blob(recordedChunks, { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const duration = Date.now() - recordingStartTime;
+
+            recordingCount++;
+            const now = new Date();
+            const timestamp = now.toLocaleString('es-ES', {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit', second: '2-digit'
+            });
+            const fileName = `grabacion_${recordingCount}_${now.getFullYear()}${(now.getMonth()+1).toString().padStart(2,'0')}${now.getDate().toString().padStart(2,'0')}_${now.getHours().toString().padStart(2,'0')}${now.getMinutes().toString().padStart(2,'0')}${now.getSeconds().toString().padStart(2,'0')}.${extension}`;
+
+            // Crear elemento en la lista
+            const item = document.createElement('div');
+            item.className = 'recording-item';
+            item.innerHTML = `
+                <div class="rec-details">
+                    <span class="rec-name">🎬 Grabación #${recordingCount}</span>
+                    <span class="rec-meta">${timestamp} · ${formatDuration(duration)} · ${formatFileSize(blob.size)}</span>
+                </div>
+                <div class="rec-actions">
+                    <button class="btn-play" onclick="playRecording('${url}')">▶ Ver</button>
+                    <button class="btn-download" onclick="downloadRecording('${url}', '${fileName}')">💾 Descargar</button>
+                </div>
+            `;
+
+            recordingsContainer.prepend(item);
+            recordingsList.style.display = 'block';
+
+            console.log(`Grabación guardada: ${fileName} (${formatFileSize(blob.size)})`);
+        }
+
+        function downloadRecording(url, fileName) {
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        function playRecording(url) {
+            // Abrir en nueva pestaña
+            const win = window.open('', '_blank');
+            win.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>Reproducir grabación</title>
+                    <style>
+                        body { margin: 0; background: #000; display: flex; align-items: center; justify-content: center; height: 100vh; }
+                        video { max-width: 100%; max-height: 100vh; }
+                    </style>
+                </head>
+                <body>
+                    <video src="${url}" controls autoplay style="max-width:100%;max-height:100vh;"></video>
+                </body>
+                </html>
+            `);
+        }
+
+        function updateRecordingTimer() {
+            if (!recordingStartTime) return;
+            const elapsed = Date.now() - recordingStartTime;
+            recTimer.textContent = formatDuration(elapsed);
+        }
+
+        function formatDuration(ms) {
+            const totalSec = Math.floor(ms / 1000);
+            const hours = Math.floor(totalSec / 3600);
+            const minutes = Math.floor((totalSec % 3600) / 60);
+            const seconds = totalSec % 60;
+            return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        }
+
+        function formatFileSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+            return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+        }
+
+        function getSupportedMimeType() {
+            const types = [
+                'video/webm;codecs=vp9,opus',
+                'video/webm;codecs=vp8,opus',
+                'video/webm;codecs=vp9',
+                'video/webm;codecs=vp8',
+                'video/webm',
+                'video/mp4'
+            ];
+            for (const type of types) {
+                if (MediaRecorder.isTypeSupported(type)) {
+                    return type;
+                }
+            }
+            return null;
+        }
+
+        // ===== FIN FUNCIONES DE GRABACIÓN =====
+
+        // Manejar reconexión
+        connection.onreconnected(async () => {
+            console.log('Reconectado a SignalR');
+            await connection.invoke('ViewerReady');
+        });
+
+        start();
+    </script>
+</body>
+</html>
