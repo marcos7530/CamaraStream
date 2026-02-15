@@ -27,5 +27,6 @@ D:\Repositorios Code\CamaraStream\CamaraStream\obj\Debug\net10.0\refint\CamaraSt
 D:\Repositorios Code\CamaraStream\CamaraStream\obj\Debug\net10.0\CamaraStream.pdb
 D:\Repositorios Code\CamaraStream\CamaraStream\obj\Debug\net10.0\CamaraStream.genruntimeconfig.cache
 D:\Repositorios Code\CamaraStream\CamaraStream\obj\Debug\net10.0\ref\CamaraStream.dll
-D:\Repositorios Code\CamaraStream\CamaraStream\obj\Debug\net10.0\compressed\j55jlshfns-{0}-2kqkm9p3wq-2kqkm9p3wq.gz
-D:\Repositorios Code\CamaraStream\CamaraStream\obj\Debug\net10.0\compressed\l7dcxpovrr-{0}-ufqxwawnad-ufqxwawnad.gz
+D:\Repositorios Code\CamaraStream\CamaraStream\obj\Debug\net10.0\CamaraStream.sourcelink.json
+D:\Repositorios Code\CamaraStream\CamaraStream\obj\Debug\net10.0\compressed\j55jlshfns-{0}-gjx6z5mk14-gjx6z5mk14.gz
+D:\Repositorios Code\CamaraStream\CamaraStream\obj\Debug\net10.0\compressed\l7dcxpovrr-{0}-wprenpsqnc-wprenpsqnc.gz

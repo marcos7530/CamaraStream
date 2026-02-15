@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("CamaraStream")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e3b690f8ca6795d7164ac0320ec208b6b38c09ed")]
 [assembly: System.Reflection.AssemblyProductAttribute("CamaraStream")]
 [assembly: System.Reflection.AssemblyTitleAttribute("CamaraStream")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
